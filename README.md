@@ -6,22 +6,26 @@ non-root Docker container using Next's `standalone` output.
 ## AI chat: "Rick Sanchez"
 
 A chat assistant (bottom-right, or any link to `#ask-rick`) answers visitors' questions about the career.
-It calls [OpenRouter](https://openrouter.ai) from the server route `app/api/chat/route.ts`, so the API key
-never reaches the browser. Rick's knowledge is generated from `lib/data.ts` (see `lib/knowledge.ts`), so
-updating your data updates the site and the assistant together.
+It calls [Google AI Studio](https://aistudio.google.com) and [OpenRouter](https://openrouter.ai) from the
+server route `app/api/chat/route.ts`, so API keys never reach the browser. Rick's knowledge is generated
+from `lib/data.ts` (see `lib/knowledge.ts`), so updating your data updates the site and the assistant together.
 
-Setup: copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`. Docker Compose passes it in at runtime;
-it is never baked into the image.
+Setup: copy `.env.example` to `.env` and set at least one key. Docker Compose passes them in at runtime;
+they are never baked into the image. On Vercel, add them under Project → Settings → Environment Variables.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPENROUTER_API_KEY` | (required) | OpenRouter key |
-| `OPENROUTER_MODELS` | `google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free,openrouter/free` | Models tried in order |
+| `GOOGLE_AI_API_KEY` | (recommended) | Google AI Studio key: calls Gemini and Gemma directly with a large free quota |
+| `GOOGLE_MODELS` | `gemini-3.5-flash-lite,gemma-4-26b-a4b-it,gemma-4-31b-it` | Google models tried first, in order |
+| `OPENROUTER_API_KEY` | (backup) | OpenRouter key |
+| `OPENROUTER_MODELS` | `google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free,openrouter/free` | OpenRouter models tried next, in order |
 | `SITE_URL` | `http://localhost:3000` | Sent to OpenRouter as the referrer |
 
-**Fallbacks:** each request tries the models in order. A model that is rate-limited, errors, times out
-or returns an empty answer is skipped and the next one is used. `openrouter/free` is last because it
-picks any available free model. Container logs show which model answered (`docker logs personal-website`).
+**Fallbacks:** each request tries the Google models first, then the OpenRouter ones. A model that is
+rate-limited, errors, times out or returns an empty answer is skipped and the next one is used. If every
+model fails, the chain is retried once after 2 seconds. When a provider's daily quota is used up (OpenRouter
+allows 50 free requests a day without credits), it is skipped for an hour so failed questions don't keep
+spending requests. Container logs show which model answered (`docker logs personal-website`).
 
 Safeguards: input length and history limits, per-IP rate limiting (20 requests / 10 min), automatic model fallbacks
 when a free model is rate-limited, and a system prompt that keeps answers to career facts.
