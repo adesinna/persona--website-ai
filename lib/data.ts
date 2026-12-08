@@ -94,7 +94,7 @@ export const journey: Role[] = [
   },
   {
     title: "Site Reliability Engineer / DevOps Engineer",
-    org: "Polom · Remote",
+    org: "CostOptix · Remote",
     period: "May 2021 — Jul 2025",
     points: [
       "Designed a scalable **multi-cloud Kubernetes platform** across EKS, AKS and GKE, deploying containerised microservices with Helm.",
