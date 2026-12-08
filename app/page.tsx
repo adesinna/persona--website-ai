@@ -5,7 +5,7 @@ import Nav from "@/components/Nav";
 import MotionEffects from "@/components/MotionEffects";
 import ChatWidget from "@/components/ChatWidget";
 import { ArrowIcon, FocusIcon, GitHubIcon, LinkedInIcon, MailIcon, PinIcon } from "@/components/Icons";
-import { certifications, focusAreas, journey, metrics, profile, skills } from "@/lib/data";
+import { certifications, focusAreas, journey, metrics, personal, profile, skills } from "@/lib/data";
 
 /** Renders text with **bold** segments. */
 function Rich({ text }: { text: string }) {
@@ -189,6 +189,29 @@ export default function Home() {
                   </article>
                 ))}
               </div>
+            </div>
+
+            <div className="life reveal">
+              <div className="life__intro">
+                <p className="life__eyebrow">Beyond the terminal</p>
+                <h3 className="life__title">
+                  From <em>Nigeria</em> to <em>Canada</em>,
+                  <br />
+                  curious all the way.
+                </h3>
+                <p className="life__story">{personal.story}</p>
+              </div>
+              <ul className="life__grid">
+                {personal.interests.map((i) => (
+                  <li className="interest" key={i.title}>
+                    <span className="interest__symbol" aria-hidden="true">
+                      {i.symbol}
+                    </span>
+                    <h4>{i.title}</h4>
+                    <p>{i.text}</p>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>

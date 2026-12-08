@@ -15,6 +15,35 @@ export const metrics = [
   { value: 15, suffix: "%", decimals: 0, label: "Cloud cost saved via autoscaling" },
 ];
 
+/** Life outside work: rendered in "About me" and shared with Rick. */
+export const personal = {
+  heritage: "Nigerian by birth, living in Canada",
+  story:
+    "I'm Nigerian, and I now call Canada home. I carry both with me: the drive and warmth I grew up with, and the curiosity that brought me halfway across the world. Away from the pager, my mind tends to wander to the same place it always has: hard problems with elegant answers.",
+  interests: [
+    {
+      symbol: "∑",
+      title: "Mathematics",
+      text: "My first love and the subject of my M.Sc. I still enjoy a good proof, and I still believe most messy problems have a clean idea hiding inside them.",
+    },
+    {
+      symbol: "⚛",
+      title: "Physics",
+      text: "Endlessly curious about how the universe works, from the quantum world to the laws that hold everything together.",
+    },
+    {
+      symbol: "♞",
+      title: "Chess",
+      text: "Calculation, patience and pattern recognition: the same instincts a 3 a.m. incident calls for, played out on 64 squares.",
+    },
+    {
+      symbol: "♥",
+      title: "Liverpool FC",
+      text: "A devoted Red through every high and low. Whatever the score, You'll Never Walk Alone.",
+    },
+  ],
+};
+
 export type Focus = { icon: "shield" | "grid" | "spark" | "chart"; title: string; text: string };
 
 export const focusAreas: Focus[] = [

@@ -1,4 +1,4 @@
-import { certifications, journey, metrics, profile, skills } from "./data";
+import { certifications, journey, metrics, personal, profile, skills } from "./data";
 
 export const AGENT_NAME = "Rick Sanchez";
 
@@ -32,6 +32,10 @@ Keeps Google-scale production reliable and secure through on-call, incident resp
 service migrations. Builds AI agent skills and agentic workflows that cut incident triage time and remove manual
 work. Before Google, built and deployed a payment service on GKE at TD Bank. Holds CKA, CKAD, Google Associate
 Cloud Engineer and AWS Solutions Architect certifications.
+
+## Personal life and interests
+- Background: ${personal.heritage}
+${personal.interests.map((i) => `- ${i.title}: ${i.text}`).join("\n")}
 
 ## Headline impact
 ${metrics.map((m) => `- ${m.value}${m.suffix}: ${m.label}`).join("\n")}

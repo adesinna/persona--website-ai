@@ -147,8 +147,11 @@ export default function ChatWidget() {
     } catch (err) {
       if ((err as Error).name !== "AbortError") setReply("Connection lost. Please try again.");
     } finally {
-      setLoading(false);
-      abortRef.current = null;
+      // Only the latest request may clear state; an older, cancelled one must not touch a newer chat.
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -164,12 +167,16 @@ export default function ChatWidget() {
   };
   const reset = () => {
     abortRef.current?.abort();
+    abortRef.current = null;
     setMessages([GREETING]);
+    setInput("");
     setLoading(false);
+    inputRef.current?.focus();
   };
 
   const last = messages[messages.length - 1];
   const thinking = loading && last.role === "assistant" && !last.content;
+  const hasConversation = messages.length > 1;
 
   return (
     <>
@@ -200,8 +207,9 @@ export default function ChatWidget() {
             <strong>{AGENT}</strong>
             <small><span className="pulse" /> Emmanuel&apos;s AI assistant</small>
           </div>
-          <button className="chat__icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
-            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+          <button className="chat__new" onClick={reset} disabled={!hasConversation} title="Start a new chat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            New chat
           </button>
           <button className="chat__icon-btn" onClick={() => setOpen(false)} aria-label="Close chat" title="Close">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -226,6 +234,15 @@ export default function ChatWidget() {
               <div className="msg__bubble msg__bubble--typing" aria-label="Rick is typing">
                 <span /><span /><span />
               </div>
+            </div>
+          )}
+
+          {hasConversation && !loading && (
+            <div className="chat__restart">
+              <button onClick={reset}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+                Start a new chat
+              </button>
             </div>
           )}
 
