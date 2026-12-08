@@ -3,6 +3,7 @@ import path from "node:path";
 import Image from "next/image";
 import Nav from "@/components/Nav";
 import MotionEffects from "@/components/MotionEffects";
+import ChatWidget from "@/components/ChatWidget";
 import { ArrowIcon, FocusIcon, GitHubIcon, LinkedInIcon, MailIcon, PinIcon } from "@/components/Icons";
 import { certifications, focusAreas, journey, metrics, profile, skills } from "@/lib/data";
 
@@ -37,6 +38,7 @@ export default function Home() {
     <>
       <Nav />
       <MotionEffects />
+      <ChatWidget />
 
       <main id="top">
         {/* ───────── Hero ───────── */}
@@ -265,13 +267,24 @@ export default function Home() {
             </div>
             <div className="certs">
               {certifications.map((c) => (
-                <article className="cert reveal" key={c.badge}>
+                <a
+                  className="cert reveal"
+                  key={c.badge}
+                  href={c.url ?? profile.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${c.name}: view credential (opens in a new tab)`}
+                >
                   <div className={`cert__badge cert__badge--${c.kind}`}>{c.badge}</div>
-                  <div>
+                  <div className="cert__info">
                     <h3>{c.name}</h3>
                     <p>{c.issuer}</p>
                   </div>
-                </article>
+                  <span className="cert__link" aria-hidden="true">
+                    View
+                    <svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg>
+                  </span>
+                </a>
               ))}
             </div>
           </div>
@@ -292,6 +305,9 @@ export default function Home() {
               <div className="contact__actions">
                 <a href={`mailto:${profile.email}`} className="btn btn--primary">
                   <MailIcon /> {profile.email}
+                </a>
+                <a href="#ask-rick" className="btn btn--ghost">
+                  Ask Rick, my AI assistant
                 </a>
               </div>
               <div className="socials">

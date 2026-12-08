@@ -98,9 +98,18 @@ export const skills: { group: string; items: string[] }[] = [
   { group: "Systems & Networking", items: ["Linux", "Ubuntu", "CentOS", "Red Hat", "TCP/IP", "DNS", "Load balancing"] },
 ];
 
-export const certifications: { badge: string; kind: "k8s" | "gcp" | "aws"; name: string; issuer: string }[] = [
-  { badge: "CKA", kind: "k8s", name: "Certified Kubernetes Administrator", issuer: "CNCF · Linux Foundation · 2025" },
-  { badge: "CKAD", kind: "k8s", name: "Certified Kubernetes Application Developer", issuer: "CNCF · Linux Foundation · 2025" },
-  { badge: "ACE", kind: "gcp", name: "Google Associate Cloud Engineer", issuer: "Google Cloud · 2025" },
-  { badge: "SAA", kind: "aws", name: "AWS Solutions Architect – Associate", issuer: "Amazon Web Services · 2024" },
+export type Certification = {
+  badge: string;
+  kind: "k8s" | "gcp" | "aws";
+  name: string;
+  issuer: string;
+  /** Credly badge URL (falls back to the LinkedIn profile if not set). */
+  url?: string;
+};
+
+export const certifications: Certification[] = [
+  { badge: "CKA", kind: "k8s", name: "Certified Kubernetes Administrator", issuer: "CNCF · Linux Foundation · 2025", url: "https://www.credly.com/badges/ecb5f224-bdbc-4793-b959-380c6468b982/public_url" },
+  { badge: "CKAD", kind: "k8s", name: "Certified Kubernetes Application Developer", issuer: "CNCF · Linux Foundation · 2025", url: "https://www.credly.com/badges/961ddc53-6c9e-4ae9-ba0b-c7ea7ae996a9/public_url" },
+  { badge: "ACE", kind: "gcp", name: "Google Associate Cloud Engineer", issuer: "Google Cloud · 2025", url: "https://www.credly.com/badges/1e490985-3488-499a-8717-236c85b5d08c/public_url" },
+  { badge: "SAA", kind: "aws", name: "AWS Solutions Architect – Associate", issuer: "Amazon Web Services · 2024", url: "https://www.credly.com/badges/7c24acda-cb28-499c-ab96-2797058f7aab/public_url" },
 ];
