@@ -1,0 +1,14 @@
+services:
+  website:
+    build: .
+    image: emmanuel-adesina-website:latest
+    container_name: personal-website
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    security_opt:
+      - no-new-privileges:true

@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+.git
+.DS_Store
+npm-debug.log*
+README.md
+docker-compose.yml
+Dockerfile
+.dockerignore
+.env
+.env*.local
+*.pem
+coverage
+.vscode
+.idea
