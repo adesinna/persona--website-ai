@@ -67,8 +67,8 @@ function RickAvatar({ size = 34 }: { size?: number }) {
       <svg viewBox="0 0 40 40" width={size} height={size}>
         <defs>
           <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#4f6bff" />
-            <stop offset="1" stopColor="#8b5cf6" />
+            <stop offset="0" stopColor="#17233b" />
+            <stop offset="1" stopColor="#17845a" />
           </linearGradient>
         </defs>
         <rect width="40" height="40" fill={`url(#${gradient})`} />

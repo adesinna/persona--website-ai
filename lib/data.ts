@@ -52,13 +52,15 @@ export const personal = {
   ],
 };
 
-export type Focus = { icon: "shield" | "grid" | "spark" | "chart"; title: string; text: string };
+export type Metric = (typeof metrics)[number];
+/** An area of work, shown with the result it is best known for. */
+export type Focus = { title: string; text: string; metric: Metric };
 
 export const focusAreas: Focus[] = [
-  { icon: "shield", title: "Reliability & Security", text: "On-call, incident response, postmortems, SLOs and monthly vulnerability audits." },
-  { icon: "grid", title: "Platform Engineering", text: "Kubernetes across GKE, EKS and AKS, with Helm, Argo CD and Terraform." },
-  { icon: "spark", title: "AI Automation", text: "Agentic workflows with Claude and Gemini that remove toil from operations." },
-  { icon: "chart", title: "Capacity Planning", text: "Forecasting growth and provisioning for peaks like Black Friday and Cyber Monday." },
+  { title: "Reliability and security", text: "On-call, incident response, postmortems, SLOs and monthly vulnerability audits.", metric: metrics[1] },
+  { title: "AI automation", text: "Agentic workflows with Claude and Gemini that remove toil from operations.", metric: metrics[0] },
+  { title: "Platform engineering", text: "Kubernetes across GKE, EKS and AKS, with Helm, Argo CD, Terraform and CI/CD.", metric: metrics[2] },
+  { title: "Capacity planning", text: "Forecasting growth and provisioning for peaks like Black Friday and Cyber Monday.", metric: metrics[3] },
 ];
 
 export type Role = {
@@ -102,7 +104,7 @@ export const journey: Role[] = [
   },
   {
     title: "Site Reliability Engineer / DevOps Engineer",
-    org: "CostOptix · Remote",
+    org: "CostOptix (remote)",
     period: "May 2021 — Jul 2025",
     points: [
       "Designed a scalable **multi-cloud Kubernetes platform** across EKS, AKS and GKE, deploying containerised microservices with Helm.",
@@ -127,7 +129,7 @@ export const journey: Role[] = [
 export const skills: { group: string; items: string[] }[] = [
   { group: "SRE & Reliability", items: ["On-call", "Incident response", "Postmortems", "SLIs / SLOs", "Capacity planning", "Service migration", "Vulnerability mgmt"] },
   { group: "AI & Automation", items: ["Agentic workflows", "AI agent skills", "Claude", "Gemini", "Prompt design", "Python automation"] },
-  { group: "Cloud", items: ["GCP", "AWS · EC2 · S3 · Lambda · RDS · ECR", "Azure"] },
+  { group: "Cloud", items: ["GCP", "AWS (EC2, S3, Lambda, RDS, ECR)", "Azure"] },
   { group: "Containers", items: ["Kubernetes", "GKE", "EKS", "AKS", "Docker", "Helm", "Argo CD"] },
   { group: "IaC & CI/CD", items: ["Terraform", "Ansible", "GitHub Actions", "Jenkins", "GitLab CI/CD", "Git"] },
   { group: "Observability", items: ["Prometheus", "Grafana", "OpenTelemetry", "Cloud Monitoring"] },
@@ -145,8 +147,8 @@ export type Certification = {
 };
 
 export const certifications: Certification[] = [
-  { badge: "CKA", kind: "k8s", name: "Certified Kubernetes Administrator", issuer: "CNCF · Linux Foundation · 2025", url: "https://www.credly.com/badges/ecb5f224-bdbc-4793-b959-380c6468b982/public_url" },
-  { badge: "CKAD", kind: "k8s", name: "Certified Kubernetes Application Developer", issuer: "CNCF · Linux Foundation · 2025", url: "https://www.credly.com/badges/961ddc53-6c9e-4ae9-ba0b-c7ea7ae996a9/public_url" },
-  { badge: "ACE", kind: "gcp", name: "Google Associate Cloud Engineer", issuer: "Google Cloud · 2025", url: "https://www.credly.com/badges/1e490985-3488-499a-8717-236c85b5d08c/public_url" },
-  { badge: "SAA", kind: "aws", name: "AWS Solutions Architect – Associate", issuer: "Amazon Web Services · 2024", url: "https://www.credly.com/badges/7c24acda-cb28-499c-ab96-2797058f7aab/public_url" },
+  { badge: "CKA", kind: "k8s", name: "Certified Kubernetes Administrator", issuer: "CNCF and Linux Foundation, 2025", url: "https://www.credly.com/badges/ecb5f224-bdbc-4793-b959-380c6468b982/public_url" },
+  { badge: "CKAD", kind: "k8s", name: "Certified Kubernetes Application Developer", issuer: "CNCF and Linux Foundation, 2025", url: "https://www.credly.com/badges/961ddc53-6c9e-4ae9-ba0b-c7ea7ae996a9/public_url" },
+  { badge: "ACE", kind: "gcp", name: "Google Associate Cloud Engineer", issuer: "Google Cloud, 2025", url: "https://www.credly.com/badges/1e490985-3488-499a-8717-236c85b5d08c/public_url" },
+  { badge: "SAA", kind: "aws", name: "AWS Solutions Architect – Associate", issuer: "Amazon Web Services, 2024", url: "https://www.credly.com/badges/7c24acda-cb28-499c-ab96-2797058f7aab/public_url" },
 ];
