@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { statSync } from "node:fs";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -435,12 +436,11 @@ describe("review fixes", () => {
     expect(sendButton()).toBeEnabled();
   });
 
-  it("draws an original avatar inline instead of loading an image (N4, N5)", async () => {
+  it("shows Rick's picture, from a small file that exists in public/", async () => {
     await openChat();
-    expect(document.querySelector("img")).toBeNull();
-    const avatars = document.querySelectorAll(".rick-avatar svg");
+    const avatars = [...document.querySelectorAll(".rick-avatar img")];
     expect(avatars.length).toBeGreaterThan(1);
-    const ids = [...document.querySelectorAll(".rick-avatar linearGradient")].map((g) => g.id);
-    expect(new Set(ids).size).toBe(ids.length); // each avatar's gradient has its own id
+    for (const img of avatars) expect(img).toHaveAttribute("src", "/rick.png");
+    expect(statSync("public/rick.png").size).toBeLessThan(30_000);
   });
 });

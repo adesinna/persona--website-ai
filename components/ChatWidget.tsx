@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { stripBold } from "@/lib/rich-text";
 
 type Msg = { role: "user" | "assistant"; content: string };
@@ -59,26 +59,12 @@ function Markdown({ text }: { text: string }) {
   return <>{blocks}</>;
 }
 
-/** Rick's avatar: an original atom mark in the site's colours, drawn inline (no image download). */
+/** Rick's picture. The file is 102×136, enough for the largest size shown (34px) on 3x screens. */
 function RickAvatar({ size = 34 }: { size?: number }) {
-  const gradient = `rick-${useId()}`;
   return (
     <span className="rick-avatar" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 40 40" width={size} height={size}>
-        <defs>
-          <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#4f6bff" />
-            <stop offset="1" stopColor="#8b5cf6" />
-          </linearGradient>
-        </defs>
-        <rect width="40" height="40" fill={`url(#${gradient})`} />
-        <g fill="none" stroke="#fff" strokeWidth="1.7" opacity=".95">
-          <ellipse cx="20" cy="20" rx="13" ry="5.2" />
-          <ellipse cx="20" cy="20" rx="13" ry="5.2" transform="rotate(60 20 20)" />
-          <ellipse cx="20" cy="20" rx="13" ry="5.2" transform="rotate(-60 20 20)" />
-        </g>
-        <circle cx="20" cy="20" r="3.2" fill="#fff" />
-      </svg>
+      {/* oxlint-disable-next-line nextjs/no-img-element -- already sized for display, nothing to optimise */}
+      <img src="/rick.png" alt="" width={size} height={size} decoding="async" />
     </span>
   );
 }
