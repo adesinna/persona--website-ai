@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 
 const links = [
-  { id: "work", label: "Work" },
-  { id: "skills", label: "Skills" },
-  { id: "certifications", label: "Certifications" },
   { id: "about", label: "About" },
+  { id: "journey", label: "Journey" },
+  { id: "skills", label: "Skills" },
+  { id: "credentials", label: "Credentials" },
 ];
 
 export default function Nav() {
@@ -38,9 +38,10 @@ export default function Nav() {
 
   return (
     <header className={`nav${scrolled ? " is-scrolled" : ""}${open ? " menu-open" : ""}`}>
-      <div className="wrap nav__inner">
-        <a href="#top" className="nav__brand" onClick={close}>
-          Emmanuel Adesina
+      <div className="container nav__inner">
+        <a href="#top" className="nav__brand" aria-label="Home" onClick={close}>
+          <span className="nav__logo">EA</span>
+          <span className="nav__name">Emmanuel Adesina</span>
         </a>
         <nav id="navLinks" className={`nav__links${open ? " is-open" : ""}`} aria-label="Primary">
           {links.map((l) => (
@@ -48,7 +49,7 @@ export default function Nav() {
               {l.label}
             </a>
           ))}
-          <a href="#contact" className="nav__contact" onClick={close}>
+          <a href="#contact" className="btn btn--small" onClick={close}>
             Get in touch
           </a>
         </nav>
