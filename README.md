@@ -52,6 +52,26 @@ npm install
 npm run dev
 ```
 
+## Tests
+
+```bash
+npm test               # run everything once (~2s, no API keys or network needed)
+npm run test:watch     # re-run on save
+npm run test:coverage  # coverage report in the terminal and coverage/index.html
+```
+
+[Vitest](https://vitest.dev) with Testing Library. Every network call is faked, so tests never reach Google
+AI Studio or OpenRouter and spend no quota.
+
+| File | What it checks |
+|---|---|
+| `tests/lib/data.test.ts` | Resume data is well formed: valid links, unique keys, one current role, balanced `**bold**` |
+| `tests/lib/knowledge.test.ts` | Rick's prompt contains every fact from `lib/data.ts`, and its hand-written lines still match the data |
+| `tests/api/chat-route.test.ts` | Chat API: validation, both providers' request formats, streaming, model fallbacks, cooldowns, quota blocks, retry, rate limiting, and that it only ever calls the two AI providers |
+| `tests/api/healthz.test.ts`, `tests/app/next-config.test.ts` | Health check and security headers |
+| `tests/components/*.test.tsx` | Chat widget (open/close, `#ask-rick`, streaming, markdown, errors, new chat), Nav, scroll effects, icons |
+| `tests/app/page.test.tsx`, `tests/app/layout.test.tsx` | The full page renders every item in `lib/data.ts`, links are safe, metadata is set |
+
 ## Editing content
 
 All resume content (roles, metrics, skills, certifications, links) lives in
@@ -75,6 +95,7 @@ app/api/chat/       # OpenRouter proxy (streams answers)
 components/         # Nav, MotionEffects, ChatWidget (client), Icons
 lib/knowledge.ts    # Rick's system prompt, built from lib/data.ts
 lib/data.ts         # resume content
+tests/              # Vitest suite (see Tests above)
 Dockerfile          # multi-stage: deps → build → minimal runtime (non-root)
 docker-compose.yml  # read-only FS, no-new-privileges, healthcheck
 ```
