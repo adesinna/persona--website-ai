@@ -1,18 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible_Next } from "next/font/google";
+import { profile } from "@/lib/data";
 import "./globals.css";
 
-const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif", display: "swap" });
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono", display: "swap" });
+// One family throughout: a typeface built for legibility, for a site about keeping things readable under pressure.
+const sans = Atkinson_Hyperlegible_Next({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Emmanuel Adesina · Site Reliability Engineer",
+  title: `${profile.name}, ${profile.role}`,
   description:
-    "Emmanuel Adesina — Site Reliability Engineer at Google. 5 years of SRE, DevOps and cloud engineering across GCP, AWS and Azure.",
+    `${profile.name} is a ${profile.role.toLowerCase()} at ${profile.company} with ${profile.yearsExperience} years of SRE, DevOps and cloud engineering across GCP, AWS and Azure.`,
   openGraph: {
-    title: "Emmanuel Adesina · Site Reliability Engineer",
-    description: "Keeping Google-scale production reliable, secure and fast. SRE · DevOps · Cloud · AI automation.",
+    title: `${profile.name}, ${profile.role}`,
+    description: "Keeping Google-scale production reliable, secure and fast: SRE, DevOps, cloud and AI automation.",
     type: "website",
   },
 };
@@ -21,15 +21,8 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
-      <body>
-        <noscript>
-          <style>{`.reveal{opacity:1!important;transform:none!important}`}</style>
-        </noscript>
-        <div className="bg-grid" aria-hidden="true" />
-        <div className="bg-glow" aria-hidden="true" />
-        {children}
-      </body>
+    <html lang="en" className={sans.variable}>
+      <body>{children}</body>
     </html>
   );
 }

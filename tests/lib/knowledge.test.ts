@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_NAME, SYSTEM_PROMPT } from "@/lib/knowledge";
+import { AGENT_NAME, SYSTEM_PROMPT, listJoin, periodStart } from "@/lib/knowledge";
 import { certifications, journey, metrics, personal, profile, skills } from "@/lib/data";
 
 const plain = (s: string) => s.replace(/\*\*/g, "");
@@ -19,7 +19,7 @@ describe("Rick's system prompt", () => {
   });
 
   it("contains every profile field, including the links as plain text", () => {
-    for (const value of Object.values(profile)) expect(facts).toContain(value);
+    for (const value of Object.values(profile)) expect(facts).toContain(String(value));
   });
 
   it("contains every role, bullet point and tag from lib/data.ts", () => {
@@ -47,36 +47,51 @@ describe("Rick's system prompt", () => {
 
   it("lists the career history most recent first", () => {
     const positions = journey.map((r) => facts.indexOf(`### ${r.title} — ${r.org}`));
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
   });
 
-  // The lines below are typed into lib/knowledge.ts by hand. These checks catch them drifting from lib/data.ts.
-  describe("hand-written facts stay in step with lib/data.ts", () => {
+  // Facts that used to be typed into lib/knowledge.ts by hand now come from lib/data.ts (review M4).
+  describe("summary and profile come from lib/data.ts", () => {
     const current = journey.find((r) => r.current)!;
 
-    it("current role and company match", () => {
-      expect(facts).toContain(`- Current role: ${profile.role} at ${profile.company}`);
-      expect(current.title).toBe(profile.role);
-      expect(current.org).toContain(profile.company);
+    it("states the current role, employer and start date from the journey", () => {
+      expect(facts).toContain(`- Current role: ${profile.role} at ${current.org}, since ${periodStart(current.period)}`);
+      expect(periodStart(current.period)).toMatch(/^[A-Z][a-z]+ \d{4}$/);
     });
 
-    it("start date of the current role matches its period", () => {
-      const [, month, year] = current.period.match(/^(\w{3})\w* (\d{4})/)!;
-      const stated = facts.match(/since (\w+) (\d{4})/)!;
-      expect(stated[1].slice(0, 3)).toBe(month);
-      expect(stated[2]).toBe(year);
+    it("states years of experience from profile.yearsExperience, in both places", () => {
+      expect(facts).toContain(`- Experience: ${profile.yearsExperience} years`);
+      expect(facts).toContain(`with ${profile.yearsExperience} years of DevOps`);
+      expect(facts.match(/\b\d+ years\b/g)?.every((y) => y === `${profile.yearsExperience} years`)).toBe(true);
     });
 
-    it("every certification named in the summary is in the certification list", () => {
-      const names = certifications.map((c) => c.badge);
-      for (const badge of ["CKA", "CKAD"]) expect(names).toContain(badge);
-      expect(certifications.some((c) => c.name.includes("Associate Cloud Engineer"))).toBe(true);
-      expect(certifications.some((c) => c.name.includes("Solutions Architect"))).toBe(true);
+    it("lists every certification in the summary, with the right count", () => {
+      expect(facts).toContain(`Holds ${certifications.length} certifications: ${listJoin(certifications.map((c) => c.name))}.`);
     });
 
-    it("every employer named in the summary is in the journey", () => {
-      expect(journey.some((r) => r.org.includes("TD Bank"))).toBe(true);
-      expect(journey.some((r) => r.org.includes("Google"))).toBe(true);
+    it("includes profile.summary as plain text", () => {
+      expect(facts).toContain(profile.summary.replace(/\*\*/g, ""));
     });
+  });
+});
+
+describe("periodStart", () => {
+  it.each([
+    ["Feb 2026 — Present", "February 2026"],
+    ["Oct 2025 — Feb 2026", "October 2025"],
+    ["May 2021 - Jul 2025", "May 2021"],
+    ["Sept 2020 – Jan 2021", "September 2020"],
+    ["2021", "2021"],
+  ])("%s → %s", (period, expected) => {
+    expect(periodStart(period)).toBe(expected);
+  });
+});
+
+describe("listJoin", () => {
+  it("joins with commas and a final 'and'", () => {
+    expect(listJoin([])).toBe("");
+    expect(listJoin(["CKA"])).toBe("CKA");
+    expect(listJoin(["CKA", "CKAD"])).toBe("CKA and CKAD");
+    expect(listJoin(["CKA", "CKAD", "ACE"])).toBe("CKA, CKAD and ACE");
   });
 });

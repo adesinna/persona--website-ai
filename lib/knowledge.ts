@@ -1,37 +1,52 @@
 import { certifications, journey, metrics, personal, profile, skills } from "./data";
+import { stripBold } from "./rich-text";
 
 export const AGENT_NAME = "Rick Sanchez";
 
-const strip = (s: string) => s.replace(/\*\*/g, "");
+const MONTHS: Record<string, string> = {
+  Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June",
+  Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December",
+};
+
+/** "Feb 2026 — Present" → "February 2026". */
+export function periodStart(period: string): string {
+  const [start] = period.split(/\s+[—–-]\s+/);
+  const m = start.match(/^([A-Z][a-z]{2})\w*\s+(\d{4})$/);
+  return m && MONTHS[m[1]] ? `${MONTHS[m[1]]} ${m[2]}` : start.trim();
+}
+
+/** ["a", "b", "c"] → "a, b and c". */
+export const listJoin = (items: string[]) =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 /** Career facts for the assistant, generated from the same data the site renders. */
 function careerFacts(): string {
   const roles = journey
     .map((r) => {
       const lines = [`### ${r.title} — ${r.org} (${r.period})${r.current ? " [current role]" : ""}`];
-      r.points?.forEach((p) => lines.push(`- ${strip(p)}`));
+      r.points?.forEach((p) => lines.push(`- ${stripBold(p)}`));
       if (r.summary) lines.push(`- ${r.summary}`);
       if (r.tags) lines.push(`- Key areas: ${r.tags.join(", ")}`);
       return lines.join("\n");
     })
     .join("\n\n");
 
+  const current = journey.find((r) => r.current);
+  const since = current ? `${current.org}, since ${periodStart(current.period)}` : profile.company;
+
   return `
 ## Profile
 - Name: ${profile.name}
-- Current role: ${profile.role} at ${profile.company} (Google Canada), since February 2026
+- Current role: ${profile.role} at ${since}
 - Location: ${profile.location}
-- Experience: 5 years across DevOps, cloud and SRE on GCP, AWS and Azure
+- Experience: ${profile.yearsExperience} years across DevOps, cloud and SRE on GCP, AWS and Azure
 - Email: ${profile.email}
 - GitHub: ${profile.github}
 - LinkedIn: ${profile.linkedin}
 
 ## Summary
-Site Reliability Engineer at Google with 5 years of DevOps, cloud and SRE experience across GCP, AWS and Azure.
-Keeps Google-scale production reliable and secure through on-call, incident response, capacity planning and
-service migrations. Builds AI agent skills and agentic workflows that cut incident triage time and remove manual
-work. Before Google, built and deployed a payment service on GKE at TD Bank. Holds CKA, CKAD, Google Associate
-Cloud Engineer and AWS Solutions Architect certifications.
+${profile.role} at ${profile.company} with ${profile.yearsExperience} years of DevOps, cloud and SRE experience across GCP, AWS and Azure.
+${stripBold(profile.summary)} Holds ${certifications.length} certifications: ${listJoin(certifications.map((c) => c.name))}.
 
 ## Personal life and interests
 - Background: ${personal.heritage}

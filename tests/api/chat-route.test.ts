@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 
 // ── Helpers ──────────────────────────────────────────────
 
-type Env = { GOOGLE_AI_API_KEY?: string; OPENROUTER_API_KEY?: string; GOOGLE_MODELS?: string; OPENROUTER_MODELS?: string; SITE_URL?: string };
+type Env = Partial<Record<(typeof ENV_KEYS)[number], string>>;
 type Route = typeof import("@/app/api/chat/route");
 
 const GOOGLE_DEFAULTS = ["gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemma-4-31b-it"];
@@ -13,12 +13,21 @@ const OPENROUTER_DEFAULTS = [
   "openrouter/free",
 ];
 
+const ENV_KEYS = [
+  "GOOGLE_AI_API_KEY",
+  "OPENROUTER_API_KEY",
+  "GOOGLE_MODELS",
+  "OPENROUTER_MODELS",
+  "SITE_URL",
+  "TRUSTED_PROXY_HOPS",
+  "CHAT_HOURLY_LIMIT",
+] as const;
+const CUT_OFF = "\n\n(Rick's answer was cut off. Please ask again.)";
+
 /** The route reads its env and keeps cooldown state at module level, so each test loads a fresh copy. */
 async function loadRoute(env: Env): Promise<Route> {
   vi.resetModules();
-  for (const key of ["GOOGLE_AI_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_MODELS", "OPENROUTER_MODELS", "SITE_URL"] as const) {
-    vi.stubEnv(key, env[key] ?? "");
-  }
+  for (const key of ENV_KEYS) vi.stubEnv(key, env[key] ?? "");
   return import("@/app/api/chat/route");
 }
 
@@ -49,9 +58,11 @@ function sse(events: (object | string)[]): Response {
   return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
 }
 const g = (text: string, thought = false) => ({ candidates: [{ content: { parts: [{ text, ...(thought && { thought }) }] } }] });
+const gEnd = (finishReason = "STOP") => ({ candidates: [{ content: { parts: [] }, finishReason }] });
 const or = (content: string) => ({ choices: [{ delta: { content } }] });
-const googleReply = (...texts: string[]) => sse(texts.map((t) => g(t)));
-const openrouterReply = (...texts: string[]) => sse([": OPENROUTER PROCESSING", ...texts.map(or), "data: [DONE]"]);
+const orEnd = (finish_reason = "stop") => ({ choices: [{ delta: {}, finish_reason }] });
+const googleReply = (...texts: string[]) => sse([...texts.map((t) => g(t)), gEnd()]);
+const openrouterReply = (...texts: string[]) => sse([": OPENROUTER PROCESSING", ...texts.map(or), orEnd(), "data: [DONE]"]);
 const status = (code: number, text = "") => new Response(text, { status: code });
 
 type Call = { url: string; init: RequestInit; body: Record<string, any>; target: string };
@@ -185,18 +196,18 @@ describe("Google AI Studio", () => {
     expect(call.body.generationConfig).toMatchObject({ temperature: 0.4, maxOutputTokens: 1500 });
   });
 
-  it("streams the answer as plain text, skipping thoughts, errors and broken lines", async () => {
+  it("streams the answer as plain text, skipping thoughts and broken lines", async () => {
     const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
     serve({
       "*": sse([
         g("Let me think…", true),
         g("Emmanuel is "),
         "data: {not json",
-        { error: { message: "transient" } },
         "event: ping",
         { candidates: [{ content: { parts: [{ text: "an " }, { text: "secret", thought: true }, { text: "SRE" }] } }] },
         { candidates: [] },
         g(" at Google."),
+        gEnd(),
       ]),
     });
 
@@ -210,7 +221,7 @@ describe("Google AI Studio", () => {
 
   it("handles events split across network chunks", async () => {
     const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
-    const line = `data: ${JSON.stringify(g("Hello there"))}\n\n`;
+    const line = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "Hello there" }] }, finishReason: "STOP" }] })}\n\n`;
     const encoder = new TextEncoder();
     serve({
       "*": () =>
@@ -266,7 +277,7 @@ describe("OpenRouter", () => {
 
   it("streams delta content and ignores keep-alives and [DONE]", async () => {
     const route = await loadRoute({ OPENROUTER_API_KEY: "or-key" });
-    serve({ "*": sse([": OPENROUTER PROCESSING", or("He holds "), { choices: [{ delta: { content: null } }] }, or("4 certs."), "data: [DONE]"]) });
+    serve({ "*": sse([": OPENROUTER PROCESSING", or("He holds "), { choices: [{ delta: { content: null } }] }, or("4 certs."), orEnd(), "data: [DONE]"]) });
     expect(await (await ask(route)).text()).toBe("He holds 4 certs.");
   });
 
@@ -302,7 +313,7 @@ describe("fallbacks", () => {
     expect(calls().map((c) => c.target)).toEqual([`google:${GOOGLE_DEFAULTS[1]}`]);
   });
 
-  it("keeps the partial answer when a model's stream dies mid-way (see review.md M1)", async () => {
+  it("keeps a partial answer and says it was cut off when the stream dies (M1)", async () => {
     const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
     const encoder = new TextEncoder();
     serve({
@@ -320,8 +331,32 @@ describe("fallbacks", () => {
       },
       "*": googleReply("should not be used"),
     });
-    expect(await (await ask(route)).text()).toBe("Emmanuel works at");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await (await ask(route)).text()).toBe(`Emmanuel works at${CUT_OFF}`);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // never switches models once the visitor has seen text
+  });
+
+  it("says the answer was cut off when the model hits its length limit", async () => {
+    const route = await loadRoute({ OPENROUTER_API_KEY: "o" });
+    serve({ "*": sse([or("A very long"), orEnd("length"), "data: [DONE]"]) });
+    expect(await (await ask(route)).text()).toBe(`A very long${CUT_OFF}`);
+  });
+
+  it("says the answer was cut off after a mid-stream error", async () => {
+    const route = await loadRoute({ OPENROUTER_API_KEY: "o" });
+    serve({ "*": sse([or("Half an"), { error: { message: "provider crashed" } }, orEnd("error")]) });
+    expect(await (await ask(route)).text()).toBe(`Half an${CUT_OFF}`);
+  });
+
+  it("says the answer was cut off when the stream ends without a finish reason", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
+    serve({ "*": sse([g("No ending")]) });
+    expect(await (await ask(route)).text()).toBe(`No ending${CUT_OFF}`);
+  });
+
+  it("moves on without mixing answers when a model is blocked before writing anything", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
+    serve({ [`google:${GOOGLE_DEFAULTS[0]}`]: sse([gEnd("SAFETY")]), "*": googleReply("Clean answer.") });
+    expect(await (await ask(route)).text()).toBe("Clean answer.");
   });
 
   it("apologises when every model answers with nothing", async () => {
@@ -353,19 +388,39 @@ describe("fallbacks", () => {
     expect(calls()[0].target).toBe(`google:${GOOGLE_DEFAULTS[0]}`);
   });
 
-  it("still tries a cooling model when it is the only one left", async () => {
+  it("fails fast instead of re-hitting a single model that is cooling down (L1)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     const route = await loadRoute({ GOOGLE_AI_API_KEY: "g", GOOGLE_MODELS: "solo" });
     serve({ "*": status(503, "overloaded") });
+    const pending = ask(route);
+    await untilTimerScheduled();
+    vi.advanceTimersByTime(2000);
+    expect((await pending).status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // first try + one retry
+
+    // While it cools down, visitors get the busy message without another call.
+    serve({ "*": googleReply("back") });
+    fetchMock.mockClear();
+    expect((await ask(route)).status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.setSystemTime(Date.now() + 61_000);
+    expect(await (await ask(route)).text()).toBe("back");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails fast when every model in a longer chain is cooling down", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
+    serve({ "*": status(429, "slow down") });
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     const pending = ask(route);
     await untilTimerScheduled();
     vi.advanceTimersByTime(2000);
     await pending;
 
-    serve({ "*": googleReply("back") });
     fetchMock.mockClear();
-    expect(await (await ask(route)).text()).toBe("back");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((await ask(route)).status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("skips a provider for an hour once its daily quota is used up", async () => {
@@ -440,7 +495,7 @@ describe("network access", () => {
     }
 
     const hosts = new Set(calls().map((c) => new URL(c.url).hostname));
-    expect([...hosts].sort()).toEqual(["generativelanguage.googleapis.com", "openrouter.ai"]);
+    expect([...hosts].toSorted()).toEqual(["generativelanguage.googleapis.com", "openrouter.ai"]);
   });
 
   it("never sends the API keys anywhere but their own provider", async () => {
@@ -458,10 +513,10 @@ describe("network access", () => {
 });
 
 describe("rate limiting", () => {
-  it("allows 20 requests per IP in 10 minutes, then returns 429", async () => {
+  it("allows 20 requests per visitor in 10 minutes, then returns 429", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
-    const headers = { "x-forwarded-for": "203.0.113.7, 10.0.0.1" };
+    const headers = { "x-forwarded-for": "203.0.113.7" };
 
     // Invalid bodies still count, which keeps this test from calling any model.
     for (let i = 0; i < 20; i++) expect((await chat(route, {}, headers)).status).toBe(400);
@@ -469,8 +524,6 @@ describe("rate limiting", () => {
     expect(limited.status).toBe(429);
     expect(await limited.json()).toEqual({ error: "You're asking faster than Rick can think. Try again in a few minutes." });
 
-    // Same first hop through a different proxy is the same visitor.
-    expect((await chat(route, {}, { "x-forwarded-for": "203.0.113.7" })).status).toBe(429);
     // A different visitor is unaffected.
     expect((await chat(route, {}, { "x-forwarded-for": "198.51.100.1" })).status).toBe(400);
 
@@ -478,12 +531,59 @@ describe("rate limiting", () => {
     expect((await chat(route, {}, headers)).status).toBe(400);
   });
 
-  it("falls back to x-real-ip, then to one shared bucket", async () => {
+  it("can't be bypassed by adding fake addresses to X-Forwarded-For (H1)", async () => {
     const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
-    for (let i = 0; i < 20; i++) await chat(route, {}, { "x-real-ip": "192.0.2.5" });
-    expect((await chat(route, {}, { "x-real-ip": "192.0.2.5" })).status).toBe(429);
+    // Behind a proxy, the real address is the one the proxy appends last; anything before it came from the client.
+    for (let i = 0; i < 20; i++) await chat(route, {}, { "x-forwarded-for": `1.1.1.${i}, 203.0.113.7` });
+    expect((await chat(route, {}, { "x-forwarded-for": "9.9.9.9, 203.0.113.7" })).status).toBe(429);
+    expect((await chat(route, {}, { "x-forwarded-for": "203.0.113.7" })).status).toBe(429);
+  });
 
-    for (let i = 0; i < 20; i++) await chat(route, {}, {});
-    expect((await chat(route, {}, {})).status).toBe(429);
+  it("ignores X-Real-IP, which any client can set", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
+    for (let i = 0; i < 20; i++) await chat(route, {}, { "x-forwarded-for": "203.0.113.7", "x-real-ip": `1.1.1.${i}` });
+    expect((await chat(route, {}, { "x-forwarded-for": "203.0.113.7", "x-real-ip": "2.2.2.2" })).status).toBe(429);
+  });
+
+  it("reads the address the right number of proxies back with TRUSTED_PROXY_HOPS", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g", TRUSTED_PROXY_HOPS: "2" });
+    // Client → CDN → nginx → app: nginx appends the CDN's address, the CDN appended the visitor's.
+    for (let i = 0; i < 20; i++) await chat(route, {}, { "x-forwarded-for": `6.6.6.${i}, 203.0.113.7, 172.16.0.${i}` });
+    expect((await chat(route, {}, { "x-forwarded-for": "203.0.113.7, 172.16.0.99" })).status).toBe(429);
+    expect((await chat(route, {}, { "x-forwarded-for": "198.51.100.1, 172.16.0.1" })).status).toBe(400);
+  });
+
+  it("does not reset other visitors' limits when many new addresses arrive (L3)", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
+    const busy = { "x-forwarded-for": "203.0.113.7" };
+    for (let i = 0; i < 21; i++) await chat(route, {}, busy);
+
+    for (let i = 0; i < 4999; i++) await chat(route, {}, { "x-forwarded-for": `10.${i >> 8}.${i & 255}.1` });
+    expect((await chat(route, {}, busy)).status).toBe(429); // 5000 tracked, still limited
+    await chat(route, {}, { "x-forwarded-for": "10.200.0.1" }); // 5001: the least recently seen visitor is dropped
+    expect((await chat(route, {}, busy)).status).toBe(429);
+  });
+
+  it("caps questions for everyone together each hour, counting only valid ones", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g", CHAT_HOURLY_LIMIT: "3" });
+    serve({ "*": googleReply("ok") });
+
+    for (let i = 0; i < 5; i++) expect((await chat(route, {})).status).toBe(400); // invalid: not counted
+    for (let i = 0; i < 3; i++) expect((await ask(route)).status).toBe(200);
+    const capped = await ask(route);
+    expect(capped.status).toBe(429);
+    expect(await capped.json()).toEqual({ error: "Rick has answered a lot of questions this hour. Please try again later." });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    vi.setSystemTime(Date.now() + 60 * 60_000 + 1);
+    expect((await ask(route)).status).toBe(200);
+  });
+
+  it("defaults the hourly cap to 300", async () => {
+    const route = await loadRoute({ GOOGLE_AI_API_KEY: "g" });
+    serve({ "*": googleReply("ok") });
+    for (let i = 0; i < 300; i++) await (await ask(route)).text();
+    expect((await ask(route)).status).toBe(429);
   });
 });

@@ -59,18 +59,60 @@ const blockedUntil = new Map<Provider, number>();
 const isCooling = (t: Target) => (coolingUntil.get(t.id) ?? 0) > Date.now();
 const isBlocked = (t: Target) => (blockedUntil.get(t.provider) ?? 0) > Date.now();
 
-// ── Simple in-memory rate limit (per IP) ─────────────────
+// ── Who is asking ────────────────────────────────────────
+// Next.js sets X-Forwarded-For to the connecting address when a request arrives without one, so a
+// direct visitor is identified by their own IP. Any client can send the header itself, though, and
+// each proxy appends the address it saw, so only the rightmost entries were written by someone we
+// trust. TRUSTED_PROXY_HOPS is how many proxies in front of the app append to it (default 1, which
+// also covers no proxy and platforms like Vercel that overwrite the header).
+const TRUSTED_HOPS = Math.max(1, parseInt(process.env.TRUSTED_PROXY_HOPS ?? "", 10) || 1);
+
+function clientIp(req: Request): string {
+  const chain = (req.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return chain[Math.max(0, chain.length - TRUSTED_HOPS)] ?? "unknown";
+}
+
+// ── Rate limits ──────────────────────────────────────────
+// Per visitor, plus a ceiling for everyone together. The ceiling protects the API quota even from a
+// client that spoofs X-Forwarded-For on a server exposed without a proxy.
+// State is in memory: it resets when the server restarts and isn't shared between replicas.
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 20;
-const hits = new Map<string, number[]>();
+const MAX_TRACKED_IPS = 5000;
+const GLOBAL_WINDOW_MS = 60 * 60 * 1000;
+const GLOBAL_MAX_REQUESTS = Math.max(1, parseInt(process.env.CHAT_HOURLY_LIMIT ?? "", 10) || 300);
+const hits = new Map<string, number[]>(); // oldest activity first
+let globalHits: number[] = [];
+
+/** Bounds memory by forgetting idle visitors first, then the least recently active. */
+function pruneHits(now: number) {
+  for (const [ip, times] of hits) if (now - times[times.length - 1] >= WINDOW_MS) hits.delete(ip);
+  for (const ip of hits.keys()) {
+    if (hits.size <= MAX_TRACKED_IPS) break;
+    hits.delete(ip);
+  }
+}
 
 function rateLimited(ip: string): boolean {
   const now = Date.now();
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
   recent.push(now);
+  hits.delete(ip); // re-insert so the map stays ordered by last activity
   hits.set(ip, recent);
-  if (hits.size > 5000) hits.clear(); // bound memory
+  if (hits.size > MAX_TRACKED_IPS) pruneHits(now);
   return recent.length > MAX_REQUESTS;
+}
+
+/** Counts a valid question against the shared hourly ceiling. */
+function overHourlyLimit(): boolean {
+  const now = Date.now();
+  globalHits = globalHits.filter((t) => now - t < GLOBAL_WINDOW_MS);
+  if (globalHits.length >= GLOBAL_MAX_REQUESTS) return true;
+  globalHits.push(now);
+  return false;
 }
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -130,10 +172,7 @@ function buildRequest(t: Target, messages: ChatMessage[]): { url: string; header
 }
 
 /** Calls one model. Returns the streaming response, or null if that model can't serve right now. */
-async function callModel(t: Target, messages: ChatMessage[], force: boolean): Promise<Response | null> {
-  if (isBlocked(t)) return null;
-  // Skip a cooling model, unless it's the last option left or this is the retry pass.
-  if (!force && isCooling(t) && t !== CHAIN[CHAIN.length - 1]) return null;
+async function callModel(t: Target, messages: ChatMessage[]): Promise<Response | null> {
   try {
     const { url, headers, body } = buildRequest(t, messages);
     const res = await fetch(url, {
@@ -172,12 +211,34 @@ function extractToken(provider: Provider, json: Record<string, unknown>): string
   return typeof token === "string" ? token : "";
 }
 
-/** Streams answer tokens from an SSE response. Returns how many characters were written. */
-async function pipeTokens(res: Response, provider: Provider, write: (text: string) => void): Promise<number> {
+/** The reason the model gave for ending its answer, if this event carries one. */
+function extractFinish(provider: Provider, json: Record<string, unknown>): string | null {
+  const reason =
+    provider === "google"
+      ? (json as { candidates?: { finishReason?: unknown }[] }).candidates?.[0]?.finishReason
+      : (json as { choices?: { finish_reason?: unknown }[] }).choices?.[0]?.finish_reason;
+  return typeof reason === "string" && reason ? reason : null;
+}
+
+/** Google ends a finished answer with STOP, OpenRouter with "stop". Anything else means it was cut short. */
+const FINISHED = new Set(["STOP", "stop"]);
+
+type StreamResult = {
+  /** Characters of answer text written to the visitor. */
+  written: number;
+  /** True only if the model said it finished normally and the connection stayed up. */
+  complete: boolean;
+  reason: string;
+};
+
+/** Streams answer tokens from an SSE response to the visitor. */
+async function pipeTokens(res: Response, provider: Provider, write: (text: string) => void): Promise<StreamResult> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let written = 0;
+  let finish: string | null = null;
+  let failure: string | null = null;
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -193,6 +254,7 @@ async function pipeTokens(res: Response, provider: Provider, write: (text: strin
         try {
           const json = JSON.parse(payload);
           if (json.error) {
+            failure = `error: ${json.error?.message ?? json.error}`;
             console.warn("[chat] mid-stream error:", json.error?.message ?? json.error);
             continue;
           }
@@ -201,32 +263,40 @@ async function pipeTokens(res: Response, provider: Provider, write: (text: strin
             write(token);
             written += token.length;
           }
+          finish = extractFinish(provider, json) ?? finish;
         } catch {
           /* ignore partial / non-JSON lines */
         }
       }
     }
   } catch (err) {
+    failure = `interrupted: ${(err as Error).message}`;
     console.warn("[chat] stream interrupted:", (err as Error).message);
   }
-  return written;
+  const complete = !failure && finish !== null && FINISHED.has(finish);
+  return { written, complete, reason: failure ?? finish ?? "no finish reason" };
 }
 
 /**
- * Walks the model chain and returns the next model that accepts the request.
- * When every model has failed, it pauses once and runs the chain again, ignoring soft cooldowns.
+ * Walks the model chain and returns the next model that accepts the request, skipping models that
+ * are cooling down or out of quota. If every model it tried failed, it pauses once and runs the chain
+ * again, this time including cooling models. If it couldn't try any model at all because they are
+ * all cooling down, it gives up straight away rather than hitting a model that just refused.
  */
 function modelCursor(messages: ChatMessage[]) {
   let index = 0;
   let retried = false;
+  let attempted = false;
   return async function next(): Promise<{ res: Response; target: Target } | null> {
     while (true) {
       while (index < CHAIN.length) {
         const target = CHAIN[index++];
-        const res = await callModel(target, messages, retried);
+        if (isBlocked(target) || (!retried && isCooling(target))) continue;
+        attempted = true;
+        const res = await callModel(target, messages);
         if (res) return { res, target };
       }
-      if (retried || CHAIN.every(isBlocked)) return null;
+      if (retried || !attempted || CHAIN.every(isBlocked)) return null;
       retried = true;
       index = 0;
       console.warn(`[chat] no model answered, retrying the chain in ${RETRY_DELAY_MS}ms`);
@@ -235,11 +305,15 @@ function modelCursor(messages: ChatMessage[]) {
   };
 }
 
+const CUT_OFF_NOTE = "\n\n(Rick's answer was cut off. Please ask again.)";
+const NO_ANSWER = "Sorry, I couldn't come up with an answer just now. Please try again in a moment.";
+
 export async function POST(req: Request) {
   if (!CHAIN.length) return jsonError("Rick is offline right now. Please try again later.", 503);
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
-  if (rateLimited(ip)) return jsonError("You're asking faster than Rick can think. Try again in a few minutes.", 429);
+  if (rateLimited(clientIp(req))) {
+    return jsonError("You're asking faster than Rick can think. Try again in a few minutes.", 429);
+  }
 
   let messages: ChatMessage[] | null;
   try {
@@ -249,6 +323,8 @@ export async function POST(req: Request) {
   }
   if (!messages) return jsonError("Invalid request.", 400);
 
+  if (overHourlyLimit()) return jsonError("Rick has answered a lot of questions this hour. Please try again later.", 429);
+
   // Find the first model that accepts the request before we commit to a streaming response.
   const next = modelCursor(messages);
   const first = await next();
@@ -257,21 +333,32 @@ export async function POST(req: Request) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const write = (t: string) => controller.enqueue(encoder.encode(t));
+      // Everything sent to the visitor goes through here, so we always know whether they've seen text.
+      let sent = 0;
+      const write = (t: string) => {
+        sent += t.length;
+        controller.enqueue(encoder.encode(t));
+      };
       let current: { res: Response; target: Target } | null = first;
 
-      // If a model ends without producing any text, quietly move on to the next one.
       while (current) {
         const { res, target } = current;
-        const written = await pipeTokens(res, target.provider, write);
-        if (written > 0) {
-          console.info(`[chat] answered by ${target.id}`);
+        const result = await pipeTokens(res, target.provider, write);
+        if (sent > 0) {
+          // Text the visitor has already seen can't be taken back, so never switch models now.
+          // If the answer stopped early, say so instead of leaving a sentence hanging.
+          if (result.complete) console.info(`[chat] answered by ${target.id}`);
+          else {
+            console.warn(`[chat] ${target.id} stopped early (${result.reason}).`);
+            write(CUT_OFF_NOTE);
+          }
           break;
         }
-        console.warn(`[chat] ${target.id} returned an empty answer, trying next model.`);
+        // Nothing reached the visitor yet, so it's safe to quietly try the next model.
+        console.warn(`[chat] ${target.id} returned an empty answer (${result.reason}), trying next model.`);
         coolingUntil.set(target.id, Date.now() + EMPTY_COOLDOWN_MS);
         current = await next();
-        if (!current) write("Sorry, I couldn't come up with an answer just now. Please try again in a moment.");
+        if (!current) write(NO_ANSWER);
       }
       controller.close();
     },

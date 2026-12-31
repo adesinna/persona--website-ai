@@ -12,7 +12,7 @@ function renderWithSections() {
     <>
       <Nav />
       <main>
-        {["about", "journey", "skills", "credentials", "contact"].map((id) => (
+        {["work", "skills", "certifications", "about", "contact"].map((id) => (
           <section key={id} id={id} />
         ))}
       </main>
@@ -31,11 +31,11 @@ describe("Nav", () => {
     renderWithSections();
     const links = screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
     expect(links).toEqual([
-      ["EAEmmanuel Adesina", "#top"], // logo initials + name
-      ["About", "#about"],
-      ["Journey", "#journey"],
+      ["Emmanuel Adesina", "#top"],
+      ["Work", "#work"],
       ["Skills", "#skills"],
-      ["Credentials", "#credentials"],
+      ["Certifications", "#certifications"],
+      ["About", "#about"],
       ["Get in touch", "#contact"],
     ]);
   });
@@ -83,16 +83,16 @@ describe("Nav", () => {
 
   it("highlights the section in view", () => {
     renderWithSections();
-    expect(screen.getByRole("link", { name: "Journey" })).not.toHaveClass("is-active");
-    act(() => io.intersect(document.getElementById("journey")!));
-    expect(screen.getByRole("link", { name: "Journey" })).toHaveClass("is-active");
+    expect(screen.getByRole("link", { name: "Work" })).not.toHaveClass("is-active");
+    act(() => io.intersect(document.getElementById("work")!));
+    expect(screen.getByRole("link", { name: "Work" })).toHaveClass("is-active");
 
     act(() => io.intersect(document.getElementById("about")!, false));
-    expect(screen.getByRole("link", { name: "Journey" })).toHaveClass("is-active");
+    expect(screen.getByRole("link", { name: "Work" })).toHaveClass("is-active");
 
     act(() => io.intersect(document.getElementById("skills")!));
     expect(screen.getByRole("link", { name: "Skills" })).toHaveClass("is-active");
-    expect(screen.getByRole("link", { name: "Journey" })).not.toHaveClass("is-active");
+    expect(screen.getByRole("link", { name: "Work" })).not.toHaveClass("is-active");
   });
 
   it("stops listening when it unmounts", () => {

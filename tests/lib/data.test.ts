@@ -6,7 +6,12 @@ const isHttps = (url: string) => new URL(url).protocol === "https:";
 
 describe("profile", () => {
   it("has every field filled in", () => {
-    for (const [key, value] of Object.entries(profile)) expect(value, key).toMatch(/\S/);
+    for (const [key, value] of Object.entries(profile)) expect(String(value), key).toMatch(/\S/);
+  });
+
+  it("has a whole, positive number of years of experience", () => {
+    expect(Number.isInteger(profile.yearsExperience)).toBe(true);
+    expect(profile.yearsExperience).toBeGreaterThan(0);
   });
 
   it("has a valid email and https profile links", () => {
@@ -87,9 +92,15 @@ describe("certifications", () => {
 });
 
 describe("focus areas and personal interests", () => {
-  it("have unique titles and known icons", () => {
+  it("avoids middle-dot joins in displayed strings (design rule)", () => {
+    const text = JSON.stringify({ journey, skills, certifications, focusAreas });
+    expect(text).not.toContain("·");
+  });
+
+  it("have unique titles, and each focus area shows a different metric", () => {
     expect(unique(focusAreas.map((f) => f.title))).toBe(true);
-    for (const f of focusAreas) expect(["shield", "grid", "spark", "chart"]).toContain(f.icon);
+    for (const f of focusAreas) expect(metrics).toContain(f.metric);
+    expect(new Set(focusAreas.map((f) => f.metric)).size).toBe(metrics.length);
     expect(unique(personal.interests.map((i) => i.title))).toBe(true);
     for (const i of personal.interests) expect(i.symbol && i.text).toBeTruthy();
     expect(personal.heritage).toMatch(/\S/);
