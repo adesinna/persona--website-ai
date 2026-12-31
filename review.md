@@ -26,8 +26,8 @@ Every finding below has been addressed. Tests that pin each fix are named in bra
 | N1 | Fixed | `next lint` no longer exists in Next.js 16, and `eslint-config-next` doesn't support TypeScript 7 yet, so `npm run lint` now runs **oxlint** (React, hooks, Next.js, jsx-a11y, Vitest rules) and passes cleanly; `npm run typecheck` added. |
 | N2 | Fixed | One parser, `lib/rich-text.ts`, used by the page (`parseBold`) and Rick's prompt (`stripBold`). [rich-text] |
 | N3 | Fixed | EXIF, Photoshop and XMP metadata stripped losslessly with `jpegtran` (colour profile kept, pixels identical, 221 KB → 166 KB). |
-| N4 | Fixed | The avatar is now an inline SVG (no download at all). |
-| N5 | Fixed | The Rick Sanchez character image was replaced with an original atom mark in the site's colours. The assistant's *name* is unchanged; that is a branding decision for the site owner. |
+| N4 | Fixed | `public/rick.png` is resized to 102×136, enough for the 34px avatar on 3x screens. |
+| N5 | Accepted | The character image was briefly replaced with an atom mark, then restored at the site owner's request. The copyright note below still applies. |
 | N6 | Fixed | `export const dynamic = "force-static"` on the page makes the "checked at build time" comment true by construction. |
 
 ## How to read this
