@@ -6,17 +6,15 @@ import MotionEffects from "@/components/MotionEffects";
 import ChatWidget from "@/components/ChatWidget";
 import { ArrowIcon, FocusIcon, GitHubIcon, LinkedInIcon, MailIcon, PinIcon } from "@/components/Icons";
 import { certifications, focusAreas, journey, metrics, personal, profile, skills } from "@/lib/data";
+import { parseBold } from "@/lib/rich-text";
 
 /** Renders text with **bold** segments. */
 function Rich({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-        part.startsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part
-      )}
-    </>
-  );
+  return <>{parseBold(text).map((s, i) => (s.bold ? <strong key={i}>{s.text}</strong> : s.text))}</>;
 }
+
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const years = profile.yearsExperience;
 
 function Chips({ items }: { items: string[] }) {
   return (
@@ -28,7 +26,10 @@ function Chips({ items }: { items: string[] }) {
   );
 }
 
-/** First portrait found in /public, resolved at build time. */
+// Always prerendered at build time, so the photo check below runs once, during `next build`.
+export const dynamic = "force-static";
+
+/** First portrait found in /public. Add or change the photo, then rebuild. */
 const photo = ["profile.jpg", "profile.jpeg", "profile.png", "profile.webp"]
   .map((f) => `/${f}`)
   .find((f) => fs.existsSync(path.join(process.cwd(), "public", f)));
@@ -62,7 +63,7 @@ export default function Home() {
                 </h1>
 
                 <p className="hero__lead rise d2">
-                  I&apos;m Emmanuel — an SRE with five years across DevOps, cloud and reliability engineering on GCP,
+                  I&apos;m Emmanuel — an SRE with {NUMBER_WORDS[years] ?? years} years across DevOps, cloud and reliability engineering on GCP,
                   AWS and Azure. I build the platforms, pipelines and AI-driven automation that let teams ship with
                   confidence and sleep through the night.
                 </p>
@@ -98,7 +99,7 @@ export default function Home() {
                   </span>
                 </div>
                 <div className="badge badge--bl">
-                  <span className="badge__dot">5y</span>
+                  <span className="badge__dot">{years}y</span>
                   <span>
                     <strong>SRE · DevOps · Cloud</strong>
                     <small>GCP · AWS · Azure</small>
@@ -118,7 +119,7 @@ export default function Home() {
                 <code>
                   <span className="t-dim">$</span> kubectl get engineer emmanuel -o wide{"\n"}
                   <span className="t-head">NAME       ROLE   CLOUDS            CERTS             UPTIME   STATUS</span>{"\n"}
-                  emmanuel   SRE    gcp,aws,azure     cka,ckad,ace,saa  5y       <span className="t-ok">● Running</span>{"\n\n"}
+                  emmanuel   SRE    gcp,aws,azure     cka,ckad,ace,saa  {`${years}y`.padEnd(9)}<span className="t-ok">● Running</span>{"\n\n"}
                   <span className="t-dim">$</span> slo report --service=everything{"\n"}
                   <span className="t-ok">✔</span> availability   99.9%   <span className="t-dim">target met</span>{"\n"}
                   <span className="t-ok">✔</span> triage_time    -60%    <span className="t-dim">ai agent skills</span>{"\n"}
@@ -363,6 +364,7 @@ export default function Home() {
 
       <footer className="footer">
         <div className="container footer__inner">
+          {/* oxlint-disable-next-line react/purity -- prerendered, so this is the year of the last build */}
           <p>© {new Date().getFullYear()} {profile.name}</p>
           <p className="footer__mono">
             Next.js in a container · <span className="t-ok">● all systems operational</span>

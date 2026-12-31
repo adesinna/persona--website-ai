@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { profile } from "@/lib/data";
 import "./globals.css";
 
 const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
@@ -9,7 +10,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variab
 export const metadata: Metadata = {
   title: "Emmanuel Adesina · Site Reliability Engineer",
   description:
-    "Emmanuel Adesina — Site Reliability Engineer at Google. 5 years of SRE, DevOps and cloud engineering across GCP, AWS and Azure.",
+    `${profile.name} — ${profile.role} at ${profile.company}. ${profile.yearsExperience} years of SRE, DevOps and cloud engineering across GCP, AWS and Azure.`,
   openGraph: {
     title: "Emmanuel Adesina · Site Reliability Engineer",
     description: "Keeping Google-scale production reliable, secure and fast. SRE · DevOps · Cloud · AI automation.",

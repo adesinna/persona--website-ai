@@ -152,6 +152,18 @@ describe("home page", () => {
     }
   });
 
+  it("is always prerendered, so the photo check runs at build time (N6)", async () => {
+    const page = await import("@/app/page");
+    expect(page.dynamic).toBe("force-static");
+  });
+
+  it("states years of experience from lib/data.ts", async () => {
+    await renderHome();
+    expect(document.querySelector(".hero__lead")).toHaveTextContent(/an SRE with \w+ years across/);
+    expect(document.querySelector(".badge--bl .badge__dot")).toHaveTextContent(`${profile.yearsExperience}y`);
+    expect(document.querySelector(".terminal__body")).toHaveTextContent(`${profile.yearsExperience}y`);
+  });
+
   it("includes the nav, the chat widget and a footer with this year", async () => {
     await renderHome();
     expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();

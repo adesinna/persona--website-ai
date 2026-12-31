@@ -4,6 +4,32 @@ Reviewed at commit `5e7c396` ("Add Rick Sanchez AI career chat and link certific
 No code was changed as part of this review; every finding below is read-only analysis with
 file/line references so it can be fixed selectively.
 
+## Resolution (branch `fix-review-findings`)
+
+Every finding below has been addressed. Tests that pin each fix are named in brackets.
+
+| # | Status | What changed |
+|---|---|---|
+| H1 | Fixed | Visitors are identified by the **rightmost** `X-Forwarded-For` entries (written by your own proxy), not the client-controlled leftmost one; `X-Real-IP` is no longer trusted; `TRUSTED_PROXY_HOPS` sets how many proxies append to the header. A new hourly cap for all visitors (`CHAT_HOURLY_LIMIT`, default 300) protects the quota even if a directly exposed server is sent fake headers. [chat-route: "can't be bypassed…", "TRUSTED_PROXY_HOPS", "caps questions…"] |
+| H2 | Fixed | Next.js 16 fills `X-Forwarded-For` from the socket when a request has none (`base-server.js`), so direct visitors already got their own bucket *if* the route read that header correctly; it now does, and no longer falls back to a shared `"local"` bucket. README explains running behind a proxy. |
+| M1 | Fixed | The stream tracks the model's finish reason (`STOP` / `stop`). If an answer stops early (dropped connection, mid-stream error, length limit, no finish reason) the visitor keeps the text and gets "(Rick's answer was cut off. Please ask again.)". Fallback to another model only happens while nothing has been sent, tracked at the stream level, so answers can't be mixed. Checked against the live Google API. [chat-route: "cut off…" tests] |
+| M2 | Fixed | `Content-Security-Policy` (own origin only; `'unsafe-inline'` scripts because Next.js inlines page data, and a nonce would force per-request rendering) and `Strict-Transport-Security`. Verified in headless Chrome: no violations, page hydrates, photo, reveals, counters and chat all work. [next-config] |
+| M3 | Fixed | `docker run` example passes `--env-file .env`. |
+| M4 | Fixed | Summary prose moved to `profile.summary` in `lib/data.ts`; current role, employer, start date, years (`profile.yearsExperience`) and the certification list are generated from the data. The page and metadata use the same years value. [knowledge: "summary and profile come from lib/data.ts"] |
+| L1 | Fixed | Cooling models are skipped on the first pass even when they are last in the chain. If every model is cooling down, the request fails fast with "busy" instead of re-hitting a model that just refused; the 2s retry only follows real failures. [chat-route: "fails fast…"] |
+| L2 | Documented | Comment in the route and a README note: in-memory state resets on restart and isn't shared across replicas. |
+| L3 | Fixed | Overflow evicts idle visitors first, then the least recently active, instead of clearing everyone. [chat-route: "does not reset other visitors' limits…"] |
+| L4 | Fixed | The conversation is read from a ref that updates immediately, the in-flight check uses the request itself rather than stale `loading` state, and a cancelled request can no longer write into a new chat. [ChatWidget: "L4" tests] |
+| A1 | Fixed | Launcher is `inert` while the chat is open; the closed dialog is `inert` too. |
+| A2 | Fixed | `aria-modal="true"`, Tab / Shift+Tab stay inside the dialog, and focus returns to the launcher on close. |
+| A3 | Fixed | The message list is no longer a live region; a hidden `<output>` announces each reply once it is complete. |
+| N1 | Fixed | `next lint` no longer exists in Next.js 16, and `eslint-config-next` doesn't support TypeScript 7 yet, so `npm run lint` now runs **oxlint** (React, hooks, Next.js, jsx-a11y, Vitest rules) and passes cleanly; `npm run typecheck` added. |
+| N2 | Fixed | One parser, `lib/rich-text.ts`, used by the page (`parseBold`) and Rick's prompt (`stripBold`). [rich-text] |
+| N3 | Fixed | EXIF, Photoshop and XMP metadata stripped losslessly with `jpegtran` (colour profile kept, pixels identical, 221 KB → 166 KB). |
+| N4 | Fixed | The avatar is now an inline SVG (no download at all). |
+| N5 | Fixed | The Rick Sanchez character image was replaced with an original atom mark in the site's colours. The assistant's *name* is unchanged; that is a branding decision for the site owner. |
+| N6 | Fixed | `export const dynamic = "force-static"` on the page makes the "checked at build time" comment true by construction. |
+
 ## How to read this
 
 Each finding has a **severity**:

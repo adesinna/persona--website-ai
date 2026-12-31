@@ -6,7 +6,12 @@ const isHttps = (url: string) => new URL(url).protocol === "https:";
 
 describe("profile", () => {
   it("has every field filled in", () => {
-    for (const [key, value] of Object.entries(profile)) expect(value, key).toMatch(/\S/);
+    for (const [key, value] of Object.entries(profile)) expect(String(value), key).toMatch(/\S/);
+  });
+
+  it("has a whole, positive number of years of experience", () => {
+    expect(Number.isInteger(profile.yearsExperience)).toBe(true);
+    expect(profile.yearsExperience).toBeGreaterThan(0);
   });
 
   it("has a valid email and https profile links", () => {

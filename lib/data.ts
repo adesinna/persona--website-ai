@@ -6,6 +6,14 @@ export const profile = {
   email: "sinaemmanuelca@gmail.com",
   github: "https://github.com/adesinna",
   linkedin: "https://www.linkedin.com/in/emmanuel-sina/",
+  /** Shown on the page and given to Rick. */
+  yearsExperience: 5,
+  /**
+   * Rick's career summary. The current role, years of experience and certifications are added to it
+   * from the data in this file, so they don't need repeating here.
+   */
+  summary:
+    "Keeps Google-scale production reliable and secure through on-call, incident response, capacity planning and service migrations. Builds AI agent skills and agentic workflows that cut incident triage time and remove manual work. Before Google, built and deployed a payment service on GKE at TD Bank.",
 };
 
 export const metrics = [

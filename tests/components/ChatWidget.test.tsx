@@ -332,3 +332,115 @@ describe("new chat", () => {
     expect(signal?.aborted).toBe(true);
   });
 });
+
+describe("review fixes", () => {
+  it("can't be tabbed into while closed, and hides the launcher from the keyboard while open (A1)", async () => {
+    const user = userEvent.setup();
+    render(<ChatWidget />);
+    const launcher = screen.getByRole("button", { name: "Chat with Rick Sanchez" });
+    expect(dialog()).toHaveAttribute("inert");
+    expect(launcher).not.toHaveAttribute("inert");
+
+    await user.click(launcher);
+    expect(dialog()).not.toHaveAttribute("inert");
+    expect(launcher).toHaveAttribute("inert");
+  });
+
+  it("is a modal dialog that keeps Tab inside it (A2)", async () => {
+    const user = await openChat();
+    expect(dialog()).toHaveAttribute("aria-modal", "true");
+
+    const close = screen.getByRole("button", { name: "Close chat" });
+    const lastSuggestion = screen.getByRole("button", { name: "Which certifications does he hold?" });
+    // "New chat" and "Send" are disabled, so the first focusable item is Close and the last is the input.
+    close.focus();
+    await user.tab({ shift: true });
+    expect(input()).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+
+    lastSuggestion.focus();
+    await user.tab();
+    expect(input()).toHaveFocus();
+  });
+
+  it("gives focus back to the launcher when it closes (A2)", async () => {
+    const user = await openChat();
+    await user.click(screen.getByRole("button", { name: "Close chat" }));
+    expect(screen.getByRole("button", { name: "Chat with Rick Sanchez" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Chat with Rick Sanchez" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Chat with Rick Sanchez" })).toHaveFocus();
+  });
+
+  it("doesn't steal focus on first load", () => {
+    render(<ChatWidget />);
+    expect(document.body).toHaveFocus();
+  });
+
+  it("announces the finished reply once, not every streamed token (A3)", async () => {
+    const stream = controllableStream();
+    fetchMock.mockResolvedValue(stream.response);
+    const user = await openChat();
+    const status = screen.getByRole("status", { hidden: true });
+    expect(dialog().querySelector("[aria-live]")).toBe(status); // the only live region
+
+    await user.click(screen.getByRole("button", { name: "Summarize his career journey" }));
+    await stream.push("From maths ");
+    expect(status).toBeEmptyDOMElement();
+    await stream.push("to **Google**.");
+    expect(status).toBeEmptyDOMElement();
+    await stream.end();
+    expect(status).toHaveTextContent("Rick: From maths to Google.");
+  });
+
+  it("builds a message sent right after New chat on the new conversation only (L4)", async () => {
+    const old = controllableStream();
+    fetchMock.mockResolvedValueOnce(old.response).mockResolvedValueOnce(textResponse("Fresh answer."));
+    const user = await openChat();
+
+    await user.click(screen.getByRole("button", { name: "Summarize his career journey" }));
+    await old.push("Old ");
+    await user.click(screen.getByRole("button", { name: /New chat/ }));
+    await user.click(screen.getByRole("button", { name: "Which certifications does he hold?" }));
+
+    expect(sentBodies()[1]).toEqual({ messages: [{ role: "user", content: "Which certifications does he hold?" }] });
+    expect(await screen.findByText("Fresh answer.")).toBeInTheDocument();
+  });
+
+  it("ignores late text from a cancelled request (L4)", async () => {
+    const old = controllableStream();
+    const fresh = controllableStream();
+    fetchMock.mockResolvedValueOnce(old.response).mockResolvedValueOnce(fresh.response);
+    const user = await openChat();
+
+    await user.click(screen.getByRole("button", { name: "Summarize his career journey" }));
+    await old.push("Old answer ");
+    await user.click(screen.getByRole("button", { name: /New chat/ }));
+    await user.click(screen.getByRole("button", { name: "Which certifications does he hold?" }));
+
+    // The old stream keeps going after it was cancelled: none of it may land in the new chat.
+    await old.push("still talking");
+    await old.end();
+    expect(screen.queryByText(/still talking/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Rick is typing")).toBeInTheDocument(); // new request still loading
+    expect(screen.getByText("Which certifications does he hold?")).toBeInTheDocument();
+
+    await fresh.push("Four.");
+    await fresh.end();
+    expect(screen.getByText("Four.")).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled(); // empty input, but no longer loading
+    await user.type(input(), "x");
+    expect(sendButton()).toBeEnabled();
+  });
+
+  it("draws an original avatar inline instead of loading an image (N4, N5)", async () => {
+    await openChat();
+    expect(document.querySelector("img")).toBeNull();
+    const avatars = document.querySelectorAll(".rick-avatar svg");
+    expect(avatars.length).toBeGreaterThan(1);
+    const ids = [...document.querySelectorAll(".rick-avatar linearGradient")].map((g) => g.id);
+    expect(new Set(ids).size).toBe(ids.length); // each avatar's gradient has its own id
+  });
+});
